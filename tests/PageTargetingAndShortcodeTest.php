@@ -299,6 +299,7 @@ class PageTargetingAndShortcodeTest extends TestCase {
 		$fake_user  = (object) array( 'ID' => 7, 'user_email' => 'customer@example.com' );
 
 		Functions\when( 'get_option' )->justReturn( array( 'bot_id' => 'bot-identity-1' ) );
+		Functions\when( 'get_queried_object_id' )->justReturn( 0 );
 		Functions\when( 'wp_enqueue_script' )->justReturn( null );
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
 		Functions\when( 'wp_get_current_user' )->justReturn( $fake_user );
@@ -334,6 +335,7 @@ class PageTargetingAndShortcodeTest extends TestCase {
 	 */
 	public function test_identity_jwt_filter_rejects_malformed_token() {
 		Functions\when( 'get_option' )->justReturn( array( 'bot_id' => 'bot-identity-1' ) );
+		Functions\when( 'get_queried_object_id' )->justReturn( 0 );
 		Functions\when( 'wp_enqueue_script' )->justReturn( null );
 		Functions\when( 'is_user_logged_in' )->justReturn( true );
 		Functions\when( 'wp_get_current_user' )->justReturn( (object) array( 'ID' => 7 ) );

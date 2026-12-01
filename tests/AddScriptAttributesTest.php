@@ -37,13 +37,12 @@ class AddScriptAttributesTest extends TestCase {
 				return htmlspecialchars( (string) $value, ENT_QUOTES );
 			}
 		);
+		Functions\when( 'get_bloginfo' )->justReturn( '6.6' );
 	}
 
 	/**
 	 * Stubs get_option() to return the given raw stored settings (or none),
-	 * and wp_parse_args() to behave like the real WP core implementation
-	 * (array_merge with default-first precedence, matching WP's documented
-	 * semantics for that function).
+	 * and wp_parse_args() to behave like the real WP core implementation.
 	 *
 	 * @param array $stored Raw value returned by get_option().
 	 */
@@ -69,9 +68,7 @@ class AddScriptAttributesTest extends TestCase {
 	}
 
 	/**
-	 * If bot_id is empty (shouldn't normally happen since the script is only
-	 * enqueued when bot_id is set, but the filter is defensive), the tag
-	 * must be returned untouched.
+	 * If bot_id is empty, the tag must be returned untouched.
 	 */
 	public function test_returns_tag_unmodified_when_bot_id_empty() {
 		$this->stub_settings( array( 'bot_id' => '' ) );
@@ -98,8 +95,6 @@ class AddScriptAttributesTest extends TestCase {
 		$this->assertStringContainsString( 'data-teaser="true"', $result );
 		$this->assertStringContainsString( 'data-sound="true"', $result );
 		$this->assertStringNotContainsString( 'data-color', $result );
-		// Attributes must land before src, not after (script_loader_tag
-		// consumers/browsers don't care, but this pins the implementation).
 		$this->assertMatchesRegularExpression( '/data-id="my-bot-id".*src=/', $result );
 	}
 
@@ -143,5 +138,59 @@ class AddScriptAttributesTest extends TestCase {
 
 		$this->assertStringNotContainsString( '"><script>alert(1)</script>', $result );
 		$this->assertStringContainsString( '&quot;&gt;&lt;script&gt;', $result );
+	}
+
+	/**
+	 * Regex fallback replaces only the first src= attribute and never corrupts
+	 * subsequent occurrences of " src" inside inline scripts or comments.
+	 */
+	public function test_replaces_only_first_src_attribute() {
+		$this->stub_settings( array( 'bot_id' => 'my-bot-id' ) );
+		$tag = '<script src="https://chatty.personaliai.com/widget.js"></script><script>var s = " src=fake";</script>';
+
+		$result = $this->plugin->add_script_attributes( $tag, 'chatty-widget' );
+
+		$this->assertSame( 1, substr_count( $result, 'data-id="my-bot-id"' ) );
+		$this->assertStringContainsString( 'var s = " src=fake";', $result );
+	}
+
+	/**
+	 * On WordPress versions earlier than 6.3 (before native script strategy support),
+	 * add_script_attributes() injects a defer fallback attribute.
+	 */
+	public function test_adds_defer_fallback_on_wordpress_below_6_3() {
+		Functions\when( 'get_bloginfo' )->justReturn( '6.2.2' );
+		$this->stub_settings( array( 'bot_id' => 'my-bot-id' ) );
+		$tag = '<script src="https://chatty.personaliai.com/widget.js"></script>';
+
+		$result = $this->plugin->add_script_attributes( $tag, 'chatty-widget' );
+
+		$this->assertStringContainsString( ' defer src=', $result );
+	}
+
+	/**
+	 * On WordPress < 6.3, if defer is already present on the script tag, it is not duplicated.
+	 */
+	public function test_does_not_duplicate_existing_defer_on_wordpress_below_6_3() {
+		Functions\when( 'get_bloginfo' )->justReturn( '6.1' );
+		$this->stub_settings( array( 'bot_id' => 'my-bot-id' ) );
+		$tag = '<script defer src="https://chatty.personaliai.com/widget.js"></script>';
+
+		$result = $this->plugin->add_script_attributes( $tag, 'chatty-widget' );
+
+		$this->assertSame( 1, preg_match_all( '/\bdefer\b/', $result ) );
+	}
+
+	/**
+	 * On WordPress 6.3+, defer is handled via wp_enqueue_script strategy and not redundantly added.
+	 */
+	public function test_does_not_add_extra_defer_on_wordpress_6_3_and_above() {
+		Functions\when( 'get_bloginfo' )->justReturn( '6.3' );
+		$this->stub_settings( array( 'bot_id' => 'my-bot-id' ) );
+		$tag = '<script src="https://chatty.personaliai.com/widget.js"></script>';
+
+		$result = $this->plugin->add_script_attributes( $tag, 'chatty-widget' );
+
+		$this->assertStringNotContainsString( ' defer ', $result );
 	}
 }

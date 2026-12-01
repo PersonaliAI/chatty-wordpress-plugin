@@ -14,7 +14,7 @@ styled exactly the way you configured it in the Chatty dashboard.
 [![PHP 7.2+](https://img.shields.io/badge/PHP-7.2%2B-777BB4?logo=php&logoColor=white)](#requirements)
 [![Stars](https://img.shields.io/github/stars/PersonaliAI/chatty-wordpress-plugin?style=social)](https://github.com/PersonaliAI/chatty-wordpress-plugin/stargazers)
 
-[Install](#install) · [Settings](#settings) · [Page targeting](#page-targeting) · [Development](#development) · [FAQ](#faq)
+[Install](#install) · [Settings](#settings) · [Shortcodes](#shortcodes) · [Page targeting](#page-targeting) · [Identity hook](#logged-in-user-identity) · [Development](#development) · [FAQ](#faq)
 
 </div>
 
@@ -24,11 +24,12 @@ styled exactly the way you configured it in the Chatty dashboard.
 
 | | |
 |---|---|
-| **Zero code editing** | Everything configures from **Settings → Chatty Widget** — no theme files, no shortcodes to place. |
-| **Loads deferred** | The widget script is enqueued with the `defer` strategy and only in the footer — it never blocks page render. |
-| **Stays in sync automatically** | Design, avatar, welcome message, and behavior all come live from your bot's config in the Chatty dashboard — nothing to duplicate here. |
-| **Real page targeting** | Show the widget everywhere, only on a chosen list of pages/URL patterns, or everywhere *except* a chosen list. |
-| **Any theme, including block themes** | Enqueued the standard WordPress way (`wp_enqueue_scripts`) — no footer-hook hacks that fight page builders. |
+| **Zero code editing** | Configure everything from **Settings → Chatty Widget**, or place `[chatty_widget]` / `[personaliai_chat]` shortcodes inside Gutenberg, Elementor, Divi, or Beaver Builder. |
+| **Loads deferred** | Enqueued in the footer with native `strategy => 'defer'` on WordPress 6.3+ and an automatic `defer` fallback on WordPress 5.8–6.2 — never blocks page render. |
+| **Cloud or self-hosted** | Works out of the box with Chatty Cloud (`https://chatty.personaliai.com`) or any self-hosted HTTPS Chatty deployment via **Chatty Host URL**. |
+| **Real page targeting** | Show the widget everywhere, only on chosen page IDs/URL patterns, everywhere *except* chosen paths, or via shortcodes only — with query-string stripping and trailing-slash normalization. |
+| **WooCommerce HPOS & Multisite ready** | Declares WooCommerce High-Performance Order Storage (`custom_order_tables`) compatibility and cleans up options across all sites on multisite uninstall. |
+| **Clean hooks & singleton API** | Bootstrapped on `plugins_loaded` via `Chatty_Widget_Plugin::instance()`, allowing themes and plugins to unhook actions cleanly. |
 
 ## Install
 
@@ -48,36 +49,90 @@ All under **Settings → Chatty Widget**:
 
 | Setting | What it does |
 |---|---|
-| **Bot ID** (required) | Which Chatty bot to load. Everything else (theme, welcome message, avatar) comes from the bot's own dashboard config. |
-| **Accent Color** | Optional override. Leave blank to use whatever's set in the dashboard. |
+| **Bot ID** (required) | Which Chatty bot to load (4–128 alphanumeric, hyphen, or underscore characters). |
+| **Floating Widget** | Enable or disable the global floating launcher across your site (disable if you only want shortcode embeds). |
+| **Chatty Host URL** | Optional HTTPS origin for self-hosted Chatty deployments (defaults to `https://chatty.personaliai.com`; HTTP allowed only for `localhost` / `127.0.0.1`). |
+| **Accent Color** | Optional `#RRGGBB` override. Leave blank to use the bot's dashboard color. |
 | **Launcher Position** | Bottom right or bottom left. |
 | **Mobile Fullscreen** | Open fullscreen on mobile instead of a floating panel. |
 | **Proactive Greeting Bubble** | Show a teaser bubble a few seconds after page load. |
 | **Notification Sound** | Chime when a new reply arrives. |
 | **Display Mode** | `All Pages`, `Include Only`, or `Exclude` — see [Page targeting](#page-targeting). |
-| **Hide for Admins** | Don't show the widget to logged-in administrators (handy so it doesn't get in your own way while you work). |
+| **Pages to Include/Exclude** | Comma-separated page IDs and/or URL patterns. |
+| **Hide for Admins** | Don't show the floating widget to logged-in administrators. |
+
+## Shortcodes
+
+Both `[chatty_widget]` and `[personaliai_chat]` are registered and accept identical attributes:
+
+**Inline support desk embed:**
+
+```text
+[chatty_widget inline="true" height="650px" width="100%"]
+```
+
+```text
+[personaliai_chat inline="true" bot_id="your-bot-id" height="600px" color="#0EA5E9"]
+```
+
+**Per-page floating widget override** (overrides the global bot, position, or accent color on that page, even when the global floating toggle is off):
+
+```text
+[personaliai_chat bot_id="custom-sales-bot-uuid" position="bottom-left" color="#F97316"]
+```
+
+Supported attributes:
+
+| Attribute | Default | Notes |
+|---|---|---|
+| `bot_id` | Saved Bot ID | Optional bot override (`[a-zA-Z0-9_-]{4,128}`). |
+| `inline` | `false` | Set `true` to render a lazy-loaded responsive `<iframe>` pointing to `{api_host}/embed/{bot_id}`. |
+| `height` | `600px` | Validated CSS length (`px`, `%`, `vh`, `vw`, `rem`, `em`) for inline embeds. |
+| `width` | `100%` | Validated CSS length for inline embeds. |
+| `position` | Saved Position | Accepts `left`, `right`, `bottom-left` (mapped to `left`), or `bottom-right` (mapped to `right`). |
+| `color` | Saved Color | Optional `#RRGGBB` accent color override. |
+| `title` | `Chatty AI Assistant` | Accessible `title` attribute on inline iframes. |
 
 ## Page targeting
 
 Set **Display Mode** to `Include Only` or `Exclude`, then list page IDs and/or URL patterns
 (comma-separated) in **Pages to Include/Exclude**:
 
-```
+```text
 12, 45, /shop/*, /about
 ```
 
-- A bare number is matched against the page/post ID of the page being viewed.
-- Anything else is matched as a URL pattern against the current path — `*` matches any
-  sequence of characters, so `/shop/*` matches every URL under `/shop/`.
+- Bare numbers are strictly matched against `get_queried_object_id()` (positive IDs only — archive/404 pages returning `0` never falsely match patterns).
+- URL patterns are matched case-insensitively against the request path (with query strings such as `?utm_source=...` stripped and trailing slashes normalized) and against the canonical site URL derived from `home_url()`.
+- `*` matches any sequence of characters, so `/shop/*` matches every URL under `/shop/`.
 
-`Include Only` shows the widget **only** where it matches; `Exclude` shows it **everywhere
-except** where it matches.
+## Logged-in user identity
+
+To identify logged-in WordPress customers in the Chatty inbox safely, mint a short-lived HS256 JWT **on your server** and return it from the `chatty_identity_jwt` filter. Never embed your Chatty signing secret in browser JavaScript.
+
+```php
+add_filter(
+	'chatty_identity_jwt',
+	function ( $token, $user, $bot_id ) {
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return '';
+		}
+		// Mint a short-lived (<= 5 min) HS256 JWT with iss=chatty-customer,
+		// aud="chatty:{$bot_id}", and sub=(string) $user->ID using your server-side secret.
+		return my_site_mint_chatty_jwt( $user, $bot_id );
+	},
+	10,
+	3
+);
+```
+
+When the filter returns a valid compact JWT, the plugin attaches an inline script via `wp_add_inline_script()` that calls `window.Chatty.identify(token)` once `chatty:ready` fires.
 
 ## Requirements
 
 - WordPress 5.8+
 - PHP 7.2+
-- A [Chatty](https://chatty.personaliai.com) account with a bot set up
+- A [Chatty](https://chatty.personaliai.com) account (or self-hosted Chatty instance) with a bot set up
 
 ## Development
 
@@ -89,39 +144,51 @@ cd chatty-wordpress-plugin
 ln -s "$(pwd)/chatty-by-personaliai" /path/to/wordpress/wp-content/plugins/chatty-by-personaliai
 ```
 
-Activate **Chatty by PersonaliAI** from the Plugins page and set a Bot ID under
-**Settings → Chatty Widget**.
+Run lint, WPCS, and PHPUnit locally:
 
+```bash
+composer install
+find chatty-by-personaliai -name '*.php' -print0 | xargs -0 -n1 php -l
+vendor/bin/phpcs --standard=WordPress-Extra --extensions=php chatty-by-personaliai/
+vendor/bin/phpunit
 ```
+
+Project layout:
+
+```text
 chatty-by-personaliai/
-  chatty-by-personaliai.php   Main plugin file — settings page, sanitization, page-targeting
-                               logic, and the enqueue that outputs widget.js with the
-                               configured data-* attributes
-  readme.txt                  WordPress.org plugin-directory-format readme
-  uninstall.php               Deletes the plugin's single option on uninstall
+  chatty-by-personaliai.php                 Plugin bootstrap, constants, plugins_loaded & WooCommerce HPOS hooks
+  includes/
+    class-chatty-widget-plugin.php          Core class: settings, sanitization, targeting, shortcodes, identity hook
+  readme.txt                                WordPress.org plugin-directory readme
+  uninstall.php                             Single-site and multisite option cleanup on uninstall
+tests/
+  bootstrap.php                             PHPUnit + Brain\Monkey bootstrap
+  TestCase.php                              Base test case
+  SanitizeSettingsTest.php                  Input validation & sanitization tests
+  UrlMatchesPatternsTest.php                URL pattern, query-stripping, trailing-slash, and host tests
+  AddScriptAttributesTest.php               Script attribute injection & WP < 6.3 defer fallback tests
+  PageTargetingAndShortcodeTest.php         Strict ID targeting, shortcodes, api_host, and identity JWT tests
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for coding standards, the CI setup, and how to run
-`phpcs` locally before opening a PR.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for coding standards and the CI workflow.
 
 ## FAQ
 
 **Where do I find my Bot ID?** In your Chatty dashboard, select your bot, then open the
 "Embed & Integrate" tab.
 
-**Does this slow down my site?** No — the script loads deferred, and the full chat interface
-only loads when a visitor actually opens it.
+**Does this slow down my site?** No — the script loads deferred in the footer, and the full chat
+interface only loads when a visitor opens it.
 
-**Does this work with WooCommerce?** Yes — WooCommerce runs on WordPress, so the widget
-appears on your store pages automatically once activated (use page targeting if you want it
-on some pages only).
+**Does this work with WooCommerce?** Yes — the plugin declares WooCommerce HPOS (`custom_order_tables`)
+compatibility and works across product, cart, and checkout pages (use page targeting if you want to
+include or exclude specific store routes).
 
-**I entered my Bot ID but don't see the widget.** Make sure you clicked "Save Changes," then
-check the site's front end (not wp-admin) — the launcher appears in a bottom corner. If
-you're running a caching plugin, clear its cache after changing settings.
+**I entered my Bot ID but don't see the widget.** Make sure **Floating Widget** is enabled, click
+"Save Changes," check the site's front end (not wp-admin), and clear any page cache plugin.
 
-More in [`chatty-by-personaliai/readme.txt`](chatty-by-personaliai/readme.txt), which is also what renders on
-the WordPress.org plugin directory page.
+More in [`chatty-by-personaliai/readme.txt`](chatty-by-personaliai/readme.txt).
 
 ## License
 

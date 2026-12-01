@@ -23,9 +23,7 @@ jobs:
           tools: composer
 
       - name: PHP syntax check
-        run: |
-          php -l chatty-by-personaliai/chatty-by-personaliai.php
-          php -l chatty-by-personaliai/uninstall.php
+        run: find chatty-by-personaliai -name '*.php' -print0 | xargs -0 -n1 php -l
 
       # WPCS only needs to run once (coding-standard checks aren't PHP-version
       # specific) — skip on the older matrix leg to save CI time.

@@ -22,40 +22,51 @@ Requires PHP 7.2+ and WordPress 5.8+ (matches the plugin header's own
 
 ## Project structure
 
-```
+```text
 chatty-by-personaliai/
-  chatty-by-personaliai.php   Main plugin file — settings page, sanitization,
-                               page-targeting logic, and the enqueue that outputs
-                               widget.js with the configured data-* attributes
-  readme.txt                  WordPress.org plugin-directory-format readme
-                               (changelog, FAQ, description shown on wordpress.org)
-  uninstall.php               Deletes the plugin's single option on uninstall
+  chatty-by-personaliai.php                 Plugin bootstrap, constants, and WordPress/WooCommerce hooks
+  includes/
+    class-chatty-widget-plugin.php          Main plugin class: settings, sanitization, page targeting,
+                                            shortcodes, identity JWT hook, and script attribute injection
+  readme.txt                                WordPress.org plugin-directory-format readme
+  uninstall.php                             Deletes plugin settings across single-site and multisite installs
+tests/
+  bootstrap.php                             PHPUnit + Brain\Monkey bootstrap
+  TestCase.php                              Base test case
+  SanitizeSettingsTest.php                  Settings validation tests
+  UrlMatchesPatternsTest.php                URL pattern matching tests
+  AddScriptAttributesTest.php               Script tag attribute & defer fallback tests
+  PageTargetingAndShortcodeTest.php         Page targeting, shortcode, and identity JWT hook tests
 ```
 
 Everything lives in one option, `chatty_widget_settings`, read through
 `get_settings()` and written through `sanitize_settings()` — if you add a
 new setting, both of those plus `uninstall.php`'s cleanup (nothing extra
-needed there since it deletes the whole option) are the places to touch.
+needed there since it deletes the whole option across single-site and multisite)
+are the places to touch.
 
-## WordPress Coding Standards
+## WordPress Coding Standards & Tests
 
 This repo follows [WPCS](https://github.com/WordPress/WordPress-Coding-Standards) —
 tabs for indentation, spaces inside parentheses (`if ( $x )`, not `if($x)`),
-and everything user-supplied sanitized on the way in and escaped on the way
-out (`esc_attr()`, `esc_html()`, `esc_url()`, etc.). CI runs `phpcs` against
-the `WordPress-Extra` ruleset on every push — check `.github/workflows/ci.yml`
-if you want to run it locally first:
+Yoda conditions, and everything user-supplied sanitized on the way in and
+escaped on the way out (`esc_attr()`, `esc_html()`, `esc_url()`, etc.).
+
+CI runs PHP syntax linting across all `.php` files, `phpcs` against
+`WordPress-Extra`, and `phpunit` on every push and release:
 
 ```bash
-composer require --dev squizlabs/php_codesniffer wp-coding-standards/wpcs dealerdirect/phpcodesniffer-composer-installer
-vendor/bin/phpcs --standard=WordPress-Extra chatty-by-personaliai/
+composer install
+find chatty-by-personaliai -name '*.php' -print0 | xargs -0 -n1 php -l
+vendor/bin/phpcs --standard=WordPress-Extra --extensions=php chatty-by-personaliai/
+vendor/bin/phpunit
 ```
 
 ## Pull requests
 
 - Keep PRs scoped to one change.
 - Explain *why*, not just *what* — especially for anything touching
-  sanitization or the settings schema.
+  sanitization, page targeting, or the settings schema.
 - CI must pass before merge.
 
 ## Reporting bugs

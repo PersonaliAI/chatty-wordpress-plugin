@@ -19,11 +19,20 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
+          tools: composer
+          extensions: mbstring, dom, filter, json, libxml, tokenizer, xmlwriter
 
       - name: PHP syntax check
-        run: |
-          php -l chatty-by-personaliai/chatty-by-personaliai.php
-          php -l chatty-by-personaliai/uninstall.php
+        run: find chatty-by-personaliai -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: WordPress Coding Standards
+        run: vendor/bin/phpcs --standard=WordPress-Extra --extensions=php chatty-by-personaliai/
+
+      - name: Run PHPUnit tests
+        run: vendor/bin/phpunit
 
       # Catches exactly the mistake that shipped a stale build once before on
       # a sibling repo: a tag pushed without the plugin's own version header
@@ -43,9 +52,7 @@ jobs:
           fi
 
       - name: Build plugin zip
-        run: |
-          cd chatty-by-personaliai
-          zip -r ../chatty-by-personaliai.zip . -x ".*"
+        run: zip -r chatty-by-personaliai.zip chatty-by-personaliai -x "*/.*" -x "*/__MACOSX/*"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

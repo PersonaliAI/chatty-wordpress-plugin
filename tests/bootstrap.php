@@ -2,16 +2,9 @@
 /**
  * PHPUnit bootstrap for the Chatty Widget plugin's unit tests.
  *
- * We do NOT load a full WordPress test environment here. The plugin's
- * WP-core-coupled entry points (hooks registration, admin screens, the
- * settings-field renderers that `echo`/`printf` HTML directly) are excluded
- * from this suite; see the test files for what *is* covered and
- * tests/README-COVERAGE.md-equivalent notes in the project report.
- *
- * Instead we:
+ * We do NOT load a full WordPress test environment here. Instead we:
  *  - autoload Composer deps (PHPUnit, Brain\Monkey, Mockery).
- *  - define the ABSPATH guard so the plugin class file doesn't exit().
- *  - define the option-name constant the class relies on.
+ *  - define the ABSPATH guard and plugin constants so the plugin class loads cleanly.
  *  - require the class file once so its methods can be exercised directly,
  *    with WordPress core functions mocked per-test via Brain\Monkey.
  *
@@ -29,11 +22,19 @@ if ( ! defined( 'CHATTY_WIDGET_OPTION' ) ) {
 }
 
 if ( ! defined( 'CHATTY_WIDGET_VERSION' ) ) {
-	define( 'CHATTY_WIDGET_VERSION', '1.2.0' );
+	define( 'CHATTY_WIDGET_VERSION', '1.3.0' );
+}
+
+if ( ! defined( 'CHATTY_WIDGET_DEFAULT_HOST' ) ) {
+	define( 'CHATTY_WIDGET_DEFAULT_HOST', 'https://chatty.personaliai.com' );
 }
 
 if ( ! defined( 'CHATTY_WIDGET_SCRIPT_URL' ) ) {
-	define( 'CHATTY_WIDGET_SCRIPT_URL', 'https://chatty.personaliai.com/widget.js' );
+	define( 'CHATTY_WIDGET_SCRIPT_URL', CHATTY_WIDGET_DEFAULT_HOST . '/widget.js' );
+}
+
+if ( ! defined( 'CHATTY_WIDGET_FILE' ) ) {
+	define( 'CHATTY_WIDGET_FILE', dirname( __DIR__ ) . '/chatty-by-personaliai/chatty-by-personaliai.php' );
 }
 
 require_once __DIR__ . '/../chatty-by-personaliai/includes/class-chatty-widget-plugin.php';

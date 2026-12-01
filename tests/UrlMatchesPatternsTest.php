@@ -26,6 +26,11 @@ class UrlMatchesPatternsTest extends TestCase {
 	private $original_server;
 
 	/**
+	 * @var string Simulated home_url() value.
+	 */
+	private $home_url = 'https://example.com';
+
+	/**
 	 * Instantiates the class under test and stubs the WP core functions
 	 * url_matches_patterns() calls to build the current URL/path.
 	 */
@@ -36,20 +41,18 @@ class UrlMatchesPatternsTest extends TestCase {
 		$this->plugin = $reflection->newInstanceWithoutConstructor();
 
 		$this->original_server = $_SERVER;
+		$this->home_url        = 'https://example.com';
 
 		Functions\when( 'sanitize_text_field' )->returnArg();
 		Functions\when( 'wp_unslash' )->returnArg();
-		// Real set_url_scheme() replaces a URL's scheme (or, for a
-		// scheme-relative "//host/path" input like url_matches_patterns()
-		// passes, prepends one) based on is_ssl() — never leaves it
-		// scheme-relative. An identity stub here would silently leave the
-		// "//" prefix in place and never actually reproduce that behavior,
-		// so full-URL patterns (which are written with a real "http://"/
-		// "https://" scheme) could never match. Assume non-SSL, matching
-		// this suite not setting $_SERVER['HTTPS'].
-		Functions\when( 'set_url_scheme' )->alias(
-			static function ( $url ) {
-				return preg_replace( '#^(?:https?:)?//#i', 'http://', $url );
+		Functions\when( 'wp_parse_url' )->alias(
+			static function ( $url, $component = -1 ) {
+				return parse_url( $url, $component );
+			}
+		);
+		Functions\when( 'home_url' )->alias(
+			function () {
+				return $this->home_url;
 			}
 		);
 	}
@@ -75,14 +78,14 @@ class UrlMatchesPatternsTest extends TestCase {
 	}
 
 	/**
-	 * Sets the request path/host used to build the "current URL".
+	 * Sets the request path and configured site home URL.
 	 *
-	 * @param string $uri  REQUEST_URI, e.g. "/about/team".
-	 * @param string $host HTTP_HOST, e.g. "example.com".
+	 * @param string $uri      REQUEST_URI, e.g. "/about/team".
+	 * @param string $home_url Simulated WordPress home_url().
 	 */
-	private function set_request( $uri, $host = 'example.com' ) {
+	private function set_request( $uri, $home_url = 'https://example.com' ) {
 		$_SERVER['REQUEST_URI'] = $uri;
-		$_SERVER['HTTP_HOST']   = $host;
+		$this->home_url         = $home_url;
 	}
 
 	/**
@@ -112,6 +115,44 @@ class UrlMatchesPatternsTest extends TestCase {
 
 		$this->assertTrue( $this->call_url_matches_patterns( array( '/about' ) ) );
 		$this->assertFalse( $this->call_url_matches_patterns( array( '/about-us' ) ) );
+	}
+
+	/**
+	 * Query strings (such as UTM tracking parameters) are stripped before matching.
+	 */
+	public function test_query_strings_are_stripped_before_matching() {
+		$this->set_request( '/pricing?utm_source=google&utm_campaign=spring' );
+
+		$this->assertTrue( $this->call_url_matches_patterns( array( '/pricing' ) ) );
+		$this->assertTrue( $this->call_url_matches_patterns( array( '/pricing/' ) ) );
+		$this->assertFalse( $this->call_url_matches_patterns( array( '/about' ) ) );
+	}
+
+	/**
+	 * Trailing slashes on both the request path and the pattern are normalized.
+	 */
+	public function test_trailing_slashes_are_normalized() {
+		$this->set_request( '/about/' );
+		$this->assertTrue( $this->call_url_matches_patterns( array( '/about' ) ) );
+		$this->assertTrue( $this->call_url_matches_patterns( array( '/about/' ) ) );
+
+		$this->set_request( '/about' );
+		$this->assertTrue( $this->call_url_matches_patterns( array( '/about/' ) ) );
+
+		$this->set_request( '/' );
+		$this->assertTrue( $this->call_url_matches_patterns( array( '/' ) ) );
+	}
+
+	/**
+	 * Patterns containing '#' must be properly escaped for the '#' PCRE delimiter
+	 * rather than throwing a regex delimiter warning.
+	 */
+	public function test_hash_character_in_pattern_does_not_break_regex() {
+		$this->set_request( '/docs/faq' );
+		$this->assertFalse( $this->call_url_matches_patterns( array( '/docs/#section' ) ) );
+
+		$this->set_request( '/docs/section#1' );
+		$this->assertFalse( $this->call_url_matches_patterns( array( '/other#anchor' ) ) );
 	}
 
 	/**
@@ -165,14 +206,18 @@ class UrlMatchesPatternsTest extends TestCase {
 	}
 
 	/**
-	 * A full-URL-style pattern (with host) can also match against the
-	 * reconstructed current URL, not just the bare path.
+	 * A full-URL-style pattern (with host) matches against the site's home_url(),
+	 * ignoring any untrusted HTTP_HOST header spoofing.
 	 */
-	public function test_full_url_pattern_matches_against_current_url() {
-		$this->set_request( '/pricing', 'shop.example.com' );
+	public function test_full_url_pattern_uses_home_url_and_ignores_spoofed_http_host() {
+		$_SERVER['HTTP_HOST'] = 'evil-spoofed.example';
+		$this->set_request( '/pricing/?utm_medium=cpc', 'https://shop.example.com' );
 
 		$this->assertTrue(
-			$this->call_url_matches_patterns( array( 'http://shop.example.com/pricing' ) )
+			$this->call_url_matches_patterns( array( 'https://shop.example.com/pricing' ) )
+		);
+		$this->assertFalse(
+			$this->call_url_matches_patterns( array( 'https://evil-spoofed.example/pricing' ) )
 		);
 	}
 }

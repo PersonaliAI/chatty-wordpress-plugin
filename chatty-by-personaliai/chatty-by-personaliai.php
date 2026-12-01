@@ -3,7 +3,7 @@
  * Plugin Name: Chatty by PersonaliAI
  * Plugin URI: https://chatty.personaliai.com
  * Description: Adds the Chatty AI chatbot widget to your WordPress site. No code editing required — just paste your Bot ID.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: PersonaliAI
  * Author URI: https://personaliai.com
  * License: GPLv2 or later
@@ -19,11 +19,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'CHATTY_WIDGET_VERSION', '1.2.0' );
-define( 'CHATTY_WIDGET_OPTION', 'chatty_widget_settings' );
-define( 'CHATTY_WIDGET_SCRIPT_URL', 'https://chatty.personaliai.com/widget.js' );
-define( 'CHATTY_WIDGET_FILE', __FILE__ );
+if ( ! defined( 'CHATTY_WIDGET_VERSION' ) ) {
+	define( 'CHATTY_WIDGET_VERSION', '1.3.0' );
+}
+if ( ! defined( 'CHATTY_WIDGET_OPTION' ) ) {
+	define( 'CHATTY_WIDGET_OPTION', 'chatty_widget_settings' );
+}
+if ( ! defined( 'CHATTY_WIDGET_DEFAULT_HOST' ) ) {
+	define( 'CHATTY_WIDGET_DEFAULT_HOST', 'https://chatty.personaliai.com' );
+}
+if ( ! defined( 'CHATTY_WIDGET_SCRIPT_URL' ) ) {
+	define( 'CHATTY_WIDGET_SCRIPT_URL', CHATTY_WIDGET_DEFAULT_HOST . '/widget.js' );
+}
+if ( ! defined( 'CHATTY_WIDGET_FILE' ) ) {
+	define( 'CHATTY_WIDGET_FILE', __FILE__ );
+}
 
-require_once __DIR__ . '/includes/class-chatty-widget-plugin.php';
+if ( ! class_exists( 'Chatty_Widget_Plugin' ) ) {
+	require_once __DIR__ . '/includes/class-chatty-widget-plugin.php';
+}
 
-new Chatty_Widget_Plugin();
+add_action( 'plugins_loaded', array( 'Chatty_Widget_Plugin', 'instance' ) );
+add_action( 'before_woocommerce_init', array( 'Chatty_Widget_Plugin', 'declare_woocommerce_compatibility' ) );
